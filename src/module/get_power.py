@@ -22,7 +22,7 @@ from module.g_converter import (
 CONVERTER_MAP = {
     "singlepair": SinglePairConductanceConverter,
     "mapped": MappedConductanceConverter,
-    "mapped_1yr": MappedConductanceConverter,
+    "mapped_1yr": MappedConductanceConverter,  # backward-compatible alias
 }
 
 # ------------------------------
@@ -32,6 +32,7 @@ def _build_converter(cfg: Dict[str, Any]):
     """
     cfg keys (examples):
       converter: one of {"singlepair", "mapped", "mapped_1yr", ...}
+      profile: one of {"1month", "1year"} for mapped converter
       g_max, g_min, distortion_f
       f_lst (for npair/custom), g_lst (for custom)
     """
@@ -47,14 +48,11 @@ def _build_converter(cfg: Dict[str, Any]):
         "g_min": cfg.get("g_min", 0.1)
     }
 
-    # add optional variables
-    if "distortion_f" in cfg:
-        kwargs["distortion_f"] = cfg["distortion_f"]
-
-    if ctype == "mapped":
-        kwargs["profile"] = "1month"
-    elif ctype == "mapped_1yr":
-        kwargs["profile"] = "1year"
+    if converter_cls is MappedConductanceConverter:
+        default_profile = "1year" if ctype == "mapped_1yr" else "1month"
+        kwargs["profile"] = cfg.get("profile", default_profile)
+        if "distortion_f" in cfg:
+            kwargs["distortion_f"] = cfg["distortion_f"]
 
     return converter_cls(**kwargs)
 
@@ -89,8 +87,8 @@ def analyze_array_energy(
     Args: model: nn.Module with Conv2d / Linear layers (software model) 
     dataloader: a DataLoader (one batch is sufficient) 
     config: - device: "cuda" or "cpu" 
-            - Vmax: float, e.g., 0.2 (Volts) 
-            - t_read_ns: float, e.g., 10.0 (ns) 
+            - V_read: float, e.g., 0.2 (Volts). Falls back to Vmax for compatibility.
+            - t_max_ns: float, e.g., 10.0 (ns). Falls back to t_read_ns for compatibility.
             - percentiles: list of floats (e.g. [99.0, 99.5, 100.0]) 
             - use_abs: bool, use |activation| for scaling 
             - converter: {"singlepair","mapped","mapped_1yr","npair","custom"} (plus converter-specific params like g_max/g_min/distortion_f/f_lst/g_lst) 
@@ -102,8 +100,8 @@ def analyze_array_energy(
     # ---- unpack config ----
     device = config.get("device", "cuda" if torch.cuda.is_available() else "cpu")
     model = model.to(device).eval()
-    Vmax = float(config.get("Vmax", 0.2))
-    t_read = float(config.get("t_read_ns", 10.0)) * 1e-9
+    V_read = float(config.get("V_read", config.get("Vmax", 0.2)))
+    t_max = float(config.get("t_max_ns", config.get("t_read_ns", 10.0))) * 1e-9
     use_abs = bool(config.get("use_abs", True))
     percentiles: List[float] = config.get("percentiles", [99.0])
 
@@ -124,7 +122,6 @@ def analyze_array_energy(
                 scale_val = torch.quantile(x_vals.flatten(), pct / 100.0).item()
                 if scale_val <= 0:
                     scale_val = 1.0
-                scale = Vmax / scale_val
 
                 W = _weight_matrix_from_module(mod, device)
                 conductances_list = converter.convert_to_conductances(W)[0]
@@ -143,20 +140,26 @@ def analyze_array_energy(
                         padding=mod.padding,
                         dilation=mod.dilation
                     )
-                    V2 = (unfolded * scale) ** 2
-                    energy = (V2 * G_total_cols.view(1, -1, 1)).sum().item() * t_read
+                    
+                    # Pulse width encoding
+                        # t_pulse = pulse_frac * t_max
+                        # E = V_read^2 * G * (pulse_frac * t_max)
+                        # If summed by all columns & rows, E_total = sum(pulse_frac * G_total_cols) * V_read^2 * t_max
+                    
+                    pulse_frac = (unfolded.abs() if use_abs else unfolded).div(scale_val).clamp(min=0.0, max=1.0)
+                    energy = (pulse_frac * G_total_cols.view(1, -1, 1)).sum().item() * (V_read ** 2) * t_max
                     MACs = unfolded.shape[1] * unfolded.shape[2] * mod.out_channels
-                    input_total = V2.sum().item()
+                    input_total = pulse_frac.sum().item()
                     G_total = (G_total_cols.view(1, -1, 1)).sum().item()
                     zeros = (unfolded == 0).sum().item()
                     total = unfolded.numel()
                     
                 elif isinstance(mod, Linear):
-                    V2 = (x_in * scale) ** 2
-                    energy = (V2 * G_total_cols).sum().item() * t_read
-                    MACs = V2.shape[0] * V2.shape[1]
+                    pulse_frac = (x_in.abs() if use_abs else x_in).div(scale_val).clamp(min=0.0, max=1.0)
+                    energy = (pulse_frac * G_total_cols).sum().item() * (V_read ** 2) * t_max
+                    MACs = pulse_frac.shape[0] * pulse_frac.shape[1]
                     G_total = G_total_cols.sum().item()
-                    input_total = V2.sum().item()
+                    input_total = pulse_frac.sum().item()
                     zeros = (x_in == 0).sum().item()
                     total = x_in.numel()
 

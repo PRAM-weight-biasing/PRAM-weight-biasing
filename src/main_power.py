@@ -61,22 +61,24 @@ _, testloader = myModule.set_dataloader(data_type="cifar10")
 # output dir & base name
 save_dir = Path("../results")
 save_dir.mkdir(parents=True, exist_ok=True)
-base_name = "array_energy_report"
+base_name = "array_energy_report_v1"
 
 config = {
     "device": "cuda",
-    "Vmax": 0.2,
-    "t_read_ns": 10.0,
+    "V_read": 0.2,
+    "t_max_ns": 10.0,
     "percentiles": [100.0],
     "use_abs": True,
 
     # --- converter 선택 & 파라미터 ---
-    "converter": "mapped",
-    # "converter": "mapped",         # or "mapped_1yr", "singlepair",
+    "converter": "singlepair",  # or "mapped", "mapped_1yr", "singlepair",
     "g_max": 25.0,
     "g_min": 0.1,
-    "distortion_f": 0.0,
     }
+
+if config["converter"] in {"mapped", "mapped_1yr"}:
+    config["profile"] = "1month"
+    config["distortion_f"] = 0.0
 
 # for model_name, model in model_dict.items():
 for model_name, model in model_dict.items():
@@ -94,9 +96,11 @@ for model_name, model in model_dict.items():
     for pct, df in results.items():
         df.insert(0, "model", model_name)  # add model name column
         df["converter"] = config["converter"]
-        if "distortion_f" in config:
+        if config["converter"] in {"mapped", "mapped_1yr"}:
+            df["profile"] = config.get("profile", np.nan)
             df["distortion_f"] = config["distortion_f"]
         else:
+            df["profile"] = np.nan
             df["distortion_f"] = np.nan
 
         pct_str = f"p{str(pct).replace('.', '_')}"
