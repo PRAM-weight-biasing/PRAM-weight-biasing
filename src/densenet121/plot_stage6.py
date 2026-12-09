@@ -4,6 +4,7 @@
 
 Rows: DenseNet-121 and, if results/power/array_energy_resnet18.csv exists, ResNet-18 (same script, same batch).
 Columns: the two input scales of run_power.py. Energy is relative to vanilla + naive of the same network.
+Pruning ratio 0 is the control: the same retraining without pruning (DenseNet-121 only).
 """
 import argparse
 import os
@@ -23,7 +24,7 @@ SCALES = [("relative_batchmax", "Input scale: batch max (method of the ResNet-18
           ("relative_vectormax", "Input scale: per-vector max (as in the inference simulation)")]
 NETWORKS = [("DenseNet-121", "array_energy.csv", "vanilla-Densenet121", "Densenet121_p{p}_lr0.0001"),
             ("ResNet-18", "array_energy_resnet18.csv", "vanilla-Resnet18", "Resnet18_p{p}")]
-PRUNINGS = [None, 0.2, 0.4, 0.6, 0.8]
+PRUNINGS = [None, 0.0, 0.2, 0.4, 0.6, 0.8]        # None = vanilla, 0.0 = control (retraining only)
 
 
 def main():
@@ -44,7 +45,7 @@ def main():
             ax = axes[r, c]
             for k, (mapping, label, color) in enumerate(MAPPINGS):
                 for i, pruning in enumerate(PRUNINGS):
-                    model = vanilla if pruning is None else pattern.format(p=f"{pruning:g}")
+                    model = vanilla if pruning is None else pattern.format(p=f"{pruning:.1f}")
                     if (model, mapping) not in df.index:
                         continue
                     value = df.loc[(model, mapping), column]
@@ -53,7 +54,9 @@ def main():
                     ax.text(x, value, f"{value:.2f}", ha="center", va="bottom", fontsize=6, color=INK, rotation=90)
             ax.axhline(1.0, color=INK_MUTED, linewidth=0.6, linestyle=(0, (2, 3)), zorder=0.5)
             ax.set_xticks(range(len(PRUNINGS)))
-            ax.set_xticklabels(["0 (vanilla)", "20", "40", "60", "80"])
+            ax.set_xticklabels(["vanilla", "0\n(retraining only)", "20", "40", "60", "80"])
+            if (pattern.format(p="0.0"), "naive") not in df.index:
+                ax.text(1, 0.3, "not run", ha="center", fontsize=7.5, color=INK_MUTED)
             ax.grid(True, axis="y", color=GRID, linewidth=0.6)
             ax.set_axisbelow(True)
             for side in ("top", "right"):
@@ -63,7 +66,7 @@ def main():
             if c == 0:
                 ax.set_ylabel(f"{network}\nRelative array energy")
             if r == len(networks) - 1:
-                ax.set_xlabel("DRR pruning ratio (%)")
+                ax.set_xlabel("Pruning ratio before retraining (%)")
     axes[0, 0].set_ylim(0, axes[0, 0].get_ylim()[1] * 1.08)       # y axis is shared
     handles, labels = axes[0, 0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper center", ncol=len(MAPPINGS), frameon=False, bbox_to_anchor=(0.5, 0.955))

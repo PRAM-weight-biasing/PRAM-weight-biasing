@@ -42,11 +42,13 @@ non-ideal IO에는 랜덤 노이즈가 없고 양자화와 클리핑만 있다. 
 - 사전학습 DenseNet-121(94.06%)에 layer별 L1 unstructured pruning: p ∈ {0.2, 0.4, 0.6, 0.8}.
 - 재학습은 ResNet-18과 동일: Adam, weight decay 5e-4, ReduceLROnPlateau(patience 5), BN 고정(γ·β와 running 통계 모두), 50 epoch, batch 200, 마스크 없음.
 - lr ∈ {1e-4, 5e-5, 1e-5} → 총 12개 모델.
+- 대조 모델 1개: pruning 없이(p = 0) 같은 재학습만 한 모델, lr 1e-4. DRR의 이득이 pruning에서 오는지 재학습에서 오는지 가르기 위한 것이다.
 
 **결과** (S/W 정확도 %, vanilla 94.06. 재학습 후 값은 50 epoch 중 best)
 
 | pruning | pruning 직후 | lr 1e-4 | lr 5e-5 | lr 1e-5 |
 |---|---|---|---|---|
+| 0 (대조) | 94.06 | 93.74 | — | — |
 | 0.2 | 94.05 | 93.94 | 94.01 | 94.00 |
 | 0.4 | 93.32 | 93.74 | 93.84 | 93.97 |
 | 0.6 | 85.17 | 93.69 | 93.58 | 93.71 |
@@ -57,7 +59,7 @@ non-ideal IO에는 랜덤 노이즈가 없고 양자화와 클리핑만 있다. 
 ### 2단계. DRR 평가와 최적 pruning 비율
 
 - naive 매핑. ideal IO가 ResNet-18 Fig. 5와 같은 조건이다.
-- 대상: vanilla + DRR 12개 모델.
+- 대상: vanilla + DRR 12개 모델 + 대조 모델(p = 0, lr 1e-4).
 - ideal IO는 13개 모델을 모두 돌렸다. non-ideal IO는 vanilla, lr 1e-4의 4개, lr 5e-5의 p0.2·p0.4·p0.6만 돌렸다 (lr을 1e-4로 고정하기로 해서 나머지는 돌리지 않았다).
 - 판정: p\*가 0.6인가, p\* 모델이 vanilla보다 장기 정확도가 높은가, p\*가 IO 조건에 따라 달라지는가.
 
@@ -65,7 +67,10 @@ non-ideal IO에는 랜덤 노이즈가 없고 양자화와 클리핑만 있다. 
 
 ![2단계: DRR 모델의 시간에 따른 정확도](figures/stage2_drr_accuracy_vs_time.png)
 
-lr 1e-4에서는 두 IO 조건 모두 p = 0.4가 가장 좋다 → p\* = 0.4. 1개월 정확도는 ideal IO에서 vanilla 83.36 → 88.16, non-ideal IO에서 72.04 → 85.54다.
+- lr 1e-4에서는 두 IO 조건 모두 p = 0.4가 가장 좋다 → p\* = 0.4. 1개월 정확도는 ideal IO에서 vanilla 83.36 → 88.16, non-ideal IO에서 72.04 → 85.54다.
+- **이득의 대부분은 pruning이 아니라 재학습에서 온다.** pruning 없이 재학습만 한 대조 모델의 1개월 정확도가 ideal IO 88.12, non-ideal IO 84.76이다. vanilla 대비 p = 0.4 개선폭의 99%(ideal), 94%(non-ideal)에 해당한다. 1년 시점에서는 95%, 93%다.
+- **p = 0.4가 대조 모델보다 나은 정도** (같은 seed끼리의 차이, 평균 ± 표준편차): ideal IO는 1개월 +0.04 ± 0.36, 1년 +0.38 ± 0.62 %p로 구분되지 않는다. non-ideal IO는 1개월 +0.78 ± 0.58, 1년 +1.54 ± 0.88 %p다 (10회 중 9회, 10회가 양수).
+- p = 0.2, 0.6, 0.8은 대조 모델보다 낮다 (non-ideal IO 1개월 −1.58, −3.87, −5.83 %p). 순서가 p에 대해 단조롭지 않고 모델마다 재학습을 1회만 했으므로, p = 0.4의 추가 이득이 pruning의 효과인지 재학습 run 사이의 편차인지는 이 데이터로 가를 수 없다.
 
 ### 3단계. 매핑(DCM) 비교
 
@@ -131,7 +136,7 @@ lr 1e-4에서는 두 IO 조건 모두 p = 0.4가 가장 좋다 → p\* = 0.4. 1�
 
 - array만의 proxy energy다. S/W 모델의 activation과 t = 0의 conductance를 쓰고, drift와 ADC·DAC 전력은 포함하지 않는다.
 - 식은 `module/get_power.py`의 최종 버전(2026-05-08, ResNet-18 논문 값에 쓴 것)과 같다: 펄스 폭 인코딩, E = V_read² · t_max · Σ(입력선의 펄스 비율 × 그 선에 연결된 G+ + G−의 합), V_read 0.2 V, t_max 10 ns.
-- 모델: vanilla + DRR 4개(lr 1e-4). 매핑: naive(singlepair), pDCM33 / pDCM66 / DCM(mapped, 1개월 프로파일).
+- 모델: vanilla + 대조 모델(p = 0) + DRR 4개(모두 lr 1e-4). 매핑: naive(singlepair), pDCM33 / pDCM66 / DCM(mapped, 1개월 프로파일).
 - 입력 scale 두 가지로 계산한다.
   - **batch max**: 펄스 비율 = |x| / (batch 안에서 그 layer 입력의 최댓값). `get_power.py`와 같은 방식이고, 같은 입력에서 값이 9자리까지 일치한다.
   - **벡터별 max**: 펄스 비율 = |x| / (입력 벡터 하나의 최댓값. conv는 patch 하나, linear는 샘플 하나). 추론 시뮬레이션(aihwkit noise management ABS_MAX)이 쓰는 방식이다.
@@ -145,10 +150,11 @@ lr 1e-4에서는 두 IO 조건 모두 p = 0.4가 가장 좋다 → p\* = 0.4. 1�
 
 - **두 네트워크의 경향이 같다.** 매핑 비용은 DCM 비율에 거의 비례하고(DenseNet-121 pDCM33 3.06 / pDCM66 5.19 / DCM 7.32배, ResNet-18 2.96 / 4.99 / 7.02배), DRR은 모든 매핑에서 전력을 줄인다.
 - **DRR의 절감 폭도 비슷하다.** naive 기준 DenseNet-121 p0.4는 0.77배, ResNet-18 p0.6은 0.77배다.
+- **DenseNet-121에서 절감의 대부분은 재학습에서 온다.** pruning 없는 대조 모델이 naive 0.82배로 p0.2와 같고, p0.4·p0.6(0.77배)과의 차이는 0.05배다. p0.8만 0.55배로 뚜렷하게 낮다. ResNet-18은 대조 모델을 만들지 않았다.
 - **Hybrid는 DCM 단독보다 전력이 낮다.** DenseNet-121에서 DCM 7.32배 → DCM + DRR p0.4 4.75배, pDCM66 + DRR p0.4 3.41배.
 - **벡터별 max로 계산해도 순서는 같다.** DRR의 절감 폭이 줄고(DenseNet-121 p0.4 0.77 → 0.84배, ResNet-18 p0.6 0.77 → 0.80배), hybrid 값은 0.5~0.7배 커진다 (DCM + DRR p0.4 5.41배, pDCM66 + DRR p0.4 3.87배).
-- DenseNet-121에서 DRR의 절감은 입력 쪽에서만 온다. naive 매핑의 G 합은 DRR 모델에서 6~20% 늘지만 입력의 평균 펄스 비율이 30~53% 줄어든다 (ResNet-18은 G 합도 3~33% 줄어든다).
-- **입력의 펄스 비율이 줄어드는 원인은 재학습에서 BN을 고정한 것이다.** DRR 모델은 conv 출력의 분산이 BN에 저장된 running variance의 수 배다 (중앙값: DenseNet-121 p0.4 3.9배, ResNet-18 p0.6 9.9배, vanilla는 1.0배). 그 결과 ReLU 뒤의 0 비율이 늘고(DenseNet-121 51 → 69%, ResNet-18 57 → 65%) 최댓값이 커진다(DenseNet-121 2.1배). BN 통계만 다시 추정하면 0 비율과 펄스 비율이 vanilla 수준으로 돌아온다 (진단용 확인이며 그 모델은 쓰지 않는다).
+- DenseNet-121에서 DRR의 절감은 입력 쪽에서만 온다. naive 매핑의 G 합은 DRR 모델에서 6~20% 늘지만 입력의 평균 펄스 비율이 30~53% 줄어든다 (ResNet-18은 G 합도 3~33% 줄어든다). 대조 모델도 G 합 +16%, 펄스 비율 −31%로 같다.
+- **입력의 펄스 비율이 줄어드는 원인은 재학습에서 BN을 고정한 것이다.** DRR 모델은 conv 출력의 분산이 BN에 저장된 running variance의 수 배다 (중앙값: DenseNet-121 p0.4 3.9배, ResNet-18 p0.6 9.9배, vanilla는 1.0배). 그 결과 ReLU 뒤의 0 비율이 늘고(DenseNet-121 51 → 69%, ResNet-18 57 → 65%) 최댓값이 커진다(DenseNet-121 2.1배). BN 통계만 다시 추정하면 0 비율과 펄스 비율이 vanilla 수준으로 돌아온다 (진단용 확인이며 그 모델은 쓰지 않는다). pruning 없는 대조 모델에서도 같은 현상이 나온다 (분산 3.2배, 0 비율 66%).
 
 ### 7단계. 논문 ResNet-18 figure와 같은 형식의 비교 figure
 
@@ -268,9 +274,11 @@ src/densenet121/
 ```bash
 # 1단계 (끝난 조합은 건너뛴다)
 python -m densenet121.prune_finetune
+python -m densenet121.prune_finetune --p 0.0 --lr 1e-4        # 대조 모델
 
 # 2단계
 python -m densenet121.run_inference --stage 2
+python -m densenet121.run_inference --models p0.0@1e-4 --mapping naive --io ideal nonideal    # 대조 모델 (drift noise 0은 --noise 0 0 0 --n-rep 2)
 
 # 3단계
 python -m densenet121.run_inference --stage 3
@@ -301,7 +309,7 @@ python -m densenet121.plot_stage7
 - 반복은 seed(42 + rep)에만 의존하므로 `--n-rep 30`으로 다시 실행하면 11~30번째만 돈다. 이어 붙인 결과가 한 번에 돌린 결과와 정확히 같다는 것을 ideal IO와 non-ideal IO(naive, conv 우회)에서 확인했다. non-ideal IO의 DCM 계열은 따로 확인하지 않았다.
 - non-ideal IO의 conv unfold는 기본값이다 (내부적으로 `AnalogConv2d.use_indexed = False`). 버그 있는 경로로 돌리려면 `--indexed-conv`.
 - 5단계의 x = 0은 코드상 prog·read·drift 노이즈가 모두 0배라 반복마다 같은 값이 나와야 한다. 2회 결과가 다르면 10회로 늘린다.
-- 실행 순서는 1~5단계 → 7단계 추가 실행(A, B) → 6단계다. 예약 스크립트는 `logs/chain5.sh`(4·5단계)와 `logs/chain6.sh`(추가 실행 A, B와 7단계 그림)다.
+- 실행 순서는 1~5단계 → 7단계 추가 실행(A, B) → 6단계다. 예약 스크립트는 `logs/chain5.sh`(4·5단계), `logs/chain6.sh`(추가 실행 A, B와 7단계 그림), `logs/chain7.sh`(대조 모델의 학습·추론과 전력 재계산)다.
 - 추가 실행 A의 코드 경로는 CPU에서 100장으로 점검했다 (파일 이름에 `_alpha-fixed`가 붙고, drift noise 0에서 seed 2개의 결과가 같다).
 - 7단계의 고정 alpha naive는 `compensation_alpha="LRS"`로 돌리고 파일 이름에 `_alpha-fixed`가 붙는다. 나머지 추가 실행은 2~5단계와 같은 파일에 모델만 추가된다.
 - 출력 해상도 패널이 필요해지면 `run_stage7 --part ADC`(ADC 7·8 bit)를 돌린다.

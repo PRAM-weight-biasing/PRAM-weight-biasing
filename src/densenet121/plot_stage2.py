@@ -1,7 +1,7 @@
 """Stage 2 figure: accuracy vs. time (log) for the DRR models.
 
 One column per fine-tuning lr, one row per IO condition. Lines are pruning ratios
-(plus the vanilla model as reference); the shaded band is mean +/- 1 std over repetitions.
+(plus the vanilla model and, where it was run, the control retrained without pruning, ratio 0); the shaded band is mean +/- 1 std over repetitions.
 
     cd src && python -m densenet121.plot_stage2
 """
@@ -28,8 +28,9 @@ PRUNINGS = [0.2, 0.4, 0.6, 0.8]
 IO_ROWS = [("True", "Ideal IO"), ("False", "Non-ideal IO (DAC 7 / ADC 9 bit)")]
 
 # four distinct hues (validated on all pairs; markers are the secondary encoding); vanilla is neutral
-COLORS = {0.2: "#2a78d6", 0.4: "#e34948", 0.6: "#008300", 0.8: "#eda100"}
-MARKERS = {0.2: "o", 0.4: "s", 0.6: "^", 0.8: "D"}
+COLORS = {0.0: "#7a52c7", 0.2: "#2a78d6", 0.4: "#e34948", 0.6: "#008300", 0.8: "#eda100"}
+MARKERS = {0.0: "v", 0.2: "o", 0.4: "s", 0.6: "^", 0.8: "D"}
+CONTROL = 0.0                          # same retraining without pruning (run for lr 1e-4 only)
 VANILLA_COLOR = "#52514e"
 INK, INK_MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"
 
@@ -39,7 +40,10 @@ MINOR_TICKS = [10.0 ** k for k in range(10)]       # one unlabelled tick per dec
 
 def load(results_dir, ideal_io):
     """mean / population std / number of reps per (model, time) from the raw per-rep csv."""
-    paths = glob.glob(os.path.join(results_dir, "raw", f"results_naive_gdc-True_io-{ideal_io}_*.csv"))
+    # drift noise 1 only: the other noise levels (stage 5) and the fixed-alpha run are separate files
+    paths = [p for p in glob.glob(os.path.join(glob.escape(os.path.join(results_dir, "raw")),
+                                               f"results_naive_gdc-True_io-{ideal_io}_noise-[[]0, 0, 1[]]_*.csv"))
+             if not p.endswith("_alpha-fixed.csv")]
     if not paths:
         return None
     raw = pd.concat([pd.read_csv(p) for p in paths])
@@ -110,21 +114,24 @@ def main():
                         continue
                     df = stats[stats["model"] == model]
                     handles[spec[0]] = draw(ax, df, COLORS[spec[0]], MARKERS[spec[0]],
-                                            f"pruning ratio {spec[0]:g}")
+                                            "retraining only (ratio 0)" if spec[0] == CONTROL
+                                            else f"pruning ratio {spec[0]:g}")
                     n_reps.update(df["n"])
-                    drawn += 1
+                    drawn += spec[0] in PRUNINGS
             if drawn < len(PRUNINGS):
                 ax.text(0.03, 0.05, f"{drawn}/{len(PRUNINGS)} pruning ratios run",
                         transform=ax.transAxes, fontsize=8, color=INK_MUTED)
 
-    order = [k for k in ["vanilla"] + PRUNINGS if k in handles]
+    order = [k for k in ["vanilla", CONTROL] + PRUNINGS if k in handles]
     sw = Line2D([], [], label=f"S/W baseline ({SW_BASELINE:.2f} %)", **SW_STYLE)
+    two_rows = len(order) + 1 > 6                      # with the control the legend does not fit on one row
     fig.legend([sw] + [handles[k] for k in order], [sw.get_label()] + [handles[k].get_label() for k in order],
-               loc="upper center", ncol=len(order) + 1, frameon=False, bbox_to_anchor=(0.5, 0.96))
+               loc="upper center", ncol=two_rows and 4 or len(order) + 1, frameon=False,
+               bbox_to_anchor=(0.5, 0.97 if two_rows else 0.96))
     reps = f"{min(n_reps)}" if len(n_reps) == 1 else f"{min(n_reps)}-{max(n_reps)}"
     fig.suptitle("DenseNet-121 / CIFAR-10, naive mapping + GDC: accuracy under PCM drift "
                  f"(line: mean, band: ±1 std, {reps} repetitions)", fontsize=10, y=0.995)
-    fig.tight_layout(rect=(0, 0, 1, 0.94))
+    fig.tight_layout(rect=(0, 0, 1, 0.91 if two_rows else 0.94))
 
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     fig.savefig(f"{args.out}.png", dpi=200)
