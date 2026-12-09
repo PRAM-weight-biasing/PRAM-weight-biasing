@@ -47,7 +47,7 @@ Fig. S7의 데이터다: ResNet-18, ideal IO, GDC on, 30회 반복. S7은 Origin
 - **A [p, 0, 1]**: 주 조건. 논문 본문 조건([0, 0, 1])에 programming error만 더한다. crossover p\*를 여기서 구한다.
 - **B [p, 1, 1]**: S7의 combined 조건. read noise가 있을 때 programming error의 추가 손실을 본다. p = 0에서 이미 DCM이 낮아 crossover를 찾는 조건이 아니므로 4수준(0, 0.25, 0.5, 1)만 둔다.
 - **R [0, r, 1]**: read noise split. DCM이 naive보다 낮아지는 read noise 수준을 구한다.
-- **C [p, 0, 0]** (선택, 그림에 없음): drift coefficient 변동이 없을 때 programming error만의 영향. p ∈ {0.5, 1}.
+- **C [p, 0, 0]** (그림에 없음): drift coefficient 변동이 없을 때 programming error만의 영향. A와 점 단위로 비교하도록 A와 같은 6수준(0, 0.25, 0.5, 0.75, 1, 1.5)을 쓴다.
 - 빈 원(기존 30회 데이터가 있는 조건)도 같은 10개 seed로 다시 돌려, split의 모든 점을 같은 seed로 맞춘다.
 - **방법은 S7과 같은 6개다**: Original, DRR-40%(lr 1e-4) × Naive + GDC, DCM, pDCM 66%.
 
@@ -211,9 +211,41 @@ DRR의 이득
 - 맞는 부분: 최적 매핑은 noise 수준에 따라 달라진다 (pDCM 66% → naive). DCM 계열에서는 DRR의 이득이 noise와 함께 커진다.
 - 맞지 않는 부분: naive에서 DRR의 이득은 noise 수준과 무관하다. 기존 30회 데이터에서는 noise가 전혀 없는 [0, 0, 0]에서도 같은 크기다. 최적 DRR 비율도 noise 수준에 따라 움직이지 않는다 (naive는 20~60% 어느 것이나, DCM 계열은 20~40%, 80%는 쓰지 않는다).
 
-### 5단계 (선택). programming error만
+### 5단계. programming error만 (drift coefficient 변동 없음)
 
-- 조건 C. drift coefficient 변동이 없을 때 DCM이 견디는 programming error 수준을 본다.
+- 조건 C [p, 0, 0], 방법 6개. drift coefficient 변동이 없을 때 DCM이 견디는 programming error 수준을 본다.
+- 조건 A [p, 0, 1]와 같은 6수준이므로, 두 조건의 차이가 곧 drift coefficient 변동의 영향이다.
+
+**결과** (10회 반복, seed 42~51)
+
+![5단계: Original 모델의 매핑별 정확도](figures/stage5_accuracy_original.png)
+
+![5단계: DRR-40% 모델의 매핑별 정확도](figures/stage5_accuracy_drr40.png)
+
+![5단계: 같은 모델의 Naive + GDC 대비 정확도 차이](figures/stage5_diff_vs_naive.png)
+
+실선과 띠(seed별 차이의 ±2 표준오차)가 조건 C, 가는 점선이 2단계의 조건 A다. 세로 막대는 조건 C의 crossover p\*다.
+
+조건 C [p, 0, 0], Original
+
+- **drift coefficient 변동이 없으면 DCM은 p = 1까지 naive보다 분명히 높다.** crossover는 p\* = 1.07(1일)이고, 1개월·1년은 p = 1.5에서도 naive보다 높다 (+1.0, +4.3%p). 조건 A에서는 0.55, 0.82, 1.02였다.
+- 차이가 2 표준오차보다 큰 구간: 1일은 p ≤ 0.75, 1개월은 p ≤ 1, 1년은 p ≤ 1.5. 조건 A에서는 p = 0, p ≤ 0.25, p ≤ 0.5였다.
+- 1개월 기준 DCM − naive는 p = 0 / 0.5 / 0.75 / 1 / 1.5에서 +4.6 / +4.1 / +3.8 / +3.2 / +1.0%p다 (조건 A: +1.4 / +1.0 / +0.3 / −0.8 / −4.8).
+- pDCM 66%는 p\* = 1.42(1일)이고, 1개월·1년은 p = 1.5에서 +2.7, +5.6%p다.
+- DCM과 pDCM 66%의 순서가 p에 따라 바뀐다. 1개월은 p ≤ 0.5에서 DCM이 높고(p = 0에서 93.1 vs 92.7) p ≥ 1에서 pDCM 66%가 높다 (p = 1.5에서 88.7 vs 87.0). 1년은 p ≤ 0.75에서 DCM이 높다. 조건 A에서는 모든 p에서 pDCM 66%가 높았다.
+
+조건 A와의 비교 (drift coefficient 변동의 영향), Original
+
+- **DCM이 조건 A에서 일찍 우위를 잃는 주된 이유는 drift coefficient 변동이다.** p = 0에서 DCM − naive는 조건 C가 +2.1 / +4.6 / +7.4%p(1일 / 1개월 / 1년), 조건 A가 +0.6 / +1.4 / +2.6%p다. programming error가 없어도 변동만으로 우위의 약 2/3가 사라진다.
+- 변동은 DCM의 정확도를 낮추고 naive는 거의 낮추지 않는다. 1개월, p = 0에서 DCM은 93.1 → 89.6(−3.5%p), naive는 88.5 → 88.2(−0.25%p)다.
+- programming error가 우위를 줄이는 폭은 두 조건에서 비슷하다. p = 0 → 1에서 DCM − naive는 조건 C가 1.7 / 1.4 / 1.25%p, 조건 A가 2.3 / 2.1 / 2.4%p 줄어든다. 조건 A에서는 남은 우위가 작아 같은 손실에도 부호가 바뀐다.
+- programming 직후(t = 1 s)의 정확도는 두 조건이 0.01%p 이내로 같다. drift coefficient 변동은 시간이 지난 뒤에만 영향을 준다.
+
+Hybrid
+
+- 조건 C에서는 DRR-40%가 DCM 계열에 보태는 것이 없다. 1개월, p ≤ 1에서 DCM과 pDCM 66%의 변화는 ±0.4%p 이내이고, p = 1.5에서 +0.7, +0.4%p다. naive는 모든 p에서 +1.2~1.4%p 오른다.
+- 그래서 DRR-40%에서는 DCM − naive가 더 작다 (p = 0에서 +1.5 / +2.8 / +4.3%p). crossover는 p\* = 1.04(1일)이고, 1개월·1년은 p = 1.5에서도 naive보다 높다 (+0.4, +2.5%p. 1개월의 차이는 2 표준오차 안이다).
+- 조건 C에서 가장 높은 방법(1개월): p ≤ 0.5는 Original + DCM(93.1 → 92.5), p = 0.75와 1은 pDCM 66%(Original과 + DRR-40%가 0.1%p 이내로 같다. 91.9, 91.2), p = 1.5는 pDCM 66% + DRR-40%(89.1)다.
 
 ## 6. 결정 사항
 
@@ -221,6 +253,7 @@ DRR의 이득
 |---|---|---|
 | programming error 수준 (조건 A) | 0, 0.25, 0.5, 0.75, 1, 1.5 | 1.25 추가 (1년 시점의 crossover를 더 좁게 잡을 때) |
 | 조건 B의 수준 | 0, 0.25, 0.5, 1 | A와 같은 6수준 |
+| 조건 C의 수준 | A와 같은 6수준 | 0.5, 1만 |
 | read noise split | 포함 (0.25, 0.5, 0.75) | 제외하고 programming error만 |
 | 반복 횟수 | 10회 (모든 단계) | 30회로 확장 (11~30번째만 추가로 돈다) |
 | 방법 (2·3단계) | S7과 같은 6개 (Original, DRR-40% × Naive + GDC, DCM, pDCM 66%) | pDCM 33% 추가 |
@@ -245,12 +278,12 @@ DRR의 이득
 src/resnet18_prog_noise/
 ├── PLAN.md                이 문서
 ├── plot_plan.py           이 문서의 그림 5장
-├── run_inference.py       2~4단계 실행 스크립트
-├── plot_split.py          2·3단계 그림, crossover 표 출력
+├── run_inference.py       2~5단계 실행 스크립트
+├── plot_split.py          2·3·5단계 그림, crossover 표 출력
 ├── plot_stage4.py         4단계 그림, 최고 조합·DRR 이득 표 출력
 ├── weight_error.py        모델·매핑별 weight 오차 계산 (CPU)
 ├── figures/               그림 png
-├── logs/                  chain_stage2.sh ~ chain_stage4.sh(예약 스크립트), 실행 로그 (git 제외)
+├── logs/                  chain_stage2.sh ~ chain_stage5.sh(예약 스크립트), 실행 로그 (git 제외)
 └── results/               결과 xlsx, raw/ 아래에 반복별 csv (git 제외). pilot_A_3rep.csv, precalc_weight_error.csv
 ```
 
@@ -275,11 +308,14 @@ nohup setsid resnet18_prog_noise/logs/chain_stage3.sh > resnet18_prog_noise/logs
 nohup setsid resnet18_prog_noise/logs/chain_stage4.sh <pid> > resnet18_prog_noise/logs/chain_stage4.log 2>&1 &
 python -m resnet18_prog_noise.weight_error
 
+# 5단계: 조건 C 전체
+nohup setsid resnet18_prog_noise/logs/chain_stage5.sh > resnet18_prog_noise/logs/chain_stage5.log 2>&1 &
+
 # 4단계 그림 (기본 1개월)
 python -m resnet18_prog_noise.plot_stage4
 python -m resnet18_prog_noise.plot_stage4 --time "1 year"
 
-# 2·3단계 그림 (끝나지 않은 조건은 빼고 그린다)
+# 2·3·5단계 그림 (끝나지 않은 조건은 빼고 그린다)
 python -m resnet18_prog_noise.plot_split
 ```
 
@@ -293,5 +329,6 @@ python -m resnet18_prog_noise.plot_split
 - 반복 하나가 끝날 때마다 `results/raw/*.csv`에 저장하고, 다시 실행하면 저장된 반복은 건너뛴다. 반복은 seed(42 + rep)에만 의존하므로 `--n-rep 30`으로 다시 실행하면 11~30번째만 돈다.
 - 2단계의 조건 순서: 새 조건(A의 p = 0.25~1.5, B의 p = 0.25, 0.5) 먼저, 기존 S7 조건([0,0,1], [0,1,1], [1,1,1]) 재실행은 마지막.
 - 4단계의 실행 순서: (1) DRR-20/60/80% × naive, DCM → (2) DRR-20/60/80% × pDCM 66% → (3) 모델 5개 × pDCM 33%. 각 차수가 13개 조건을 모두 돈다.
+- 5단계의 실행 순서: p = 0.5, 1, 0, 0.25, 0.75, 1.5. [0, 0, 0]은 noise가 없어 10회가 모두 같은 값이다 (표준편차 0).
 - 4단계 결과는 2·3단계와 같은 파일(`results/raw/*.csv`)에 모델 행으로 추가된다. `plot_split.py`는 Original과 DRR-40%만 읽는다.
 - 3.4절의 계산은 `module.g_converter`와 `module.noise_pcm`을 직접 호출해 구했다 (aihwkit tile을 거치지 않음). 값은 `results/precalc_weight_error.csv`에 있다.
