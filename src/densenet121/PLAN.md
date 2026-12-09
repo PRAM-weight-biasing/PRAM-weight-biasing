@@ -261,10 +261,12 @@ src/densenet121/
 ├── plot_stage6.py        6단계 그림
 ├── run_stage7.py         7단계 추가 실행 (A, B)
 ├── plot_stage7.py        7단계 그림 (논문 형식)
+├── export_csv.py         전체 결과를 csv 2개로 모음 (정확도, 전력)
 ├── checkpoints/          Densenet121_p{p}/FT_{lr}_50/best_model_param.pth, summary.csv (git 제외)
 ├── figures/              그림 png
 ├── logs/                 실행 로그 stage{1..5}.log (git 제외)
 └── results/              결과 xlsx, raw/ 아래에 반복별 csv (git 제외). power/ = 전력
+                          summary_accuracy.csv, summary_power.csv = export_csv.py가 만든 조건별 요약
 ```
 
 ### 실행 명령
@@ -301,6 +303,9 @@ python -m densenet121.plot_stage2
 python -m densenet121.plot_stages --stage 3 4 5
 python -m densenet121.plot_stage6
 python -m densenet121.plot_stage7
+
+# 조건별 요약 csv (results/summary_accuracy.csv, results/summary_power.csv)
+python -m densenet121.export_csv
 ```
 
 ### 동작 메모
