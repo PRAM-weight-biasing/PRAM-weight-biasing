@@ -2,11 +2,12 @@
 
     cd src && python -m densenet121.plot_stage7
 
-Three PNGs (DCM / DRR / Hybrid). Colours and legend names follow the paper figures so the two
+Three PNGs (DCM / DRR / Hybrid), plus the hybrid figure at DAC 7 / ADC 7 bit if run_stage7 --part H77 was run. Colours and legend names follow the paper figures so the two
 networks can be compared panel by panel. Line = mean, band = +/- 1 std over repetitions.
 Panels whose data do not exist yet are left empty with a note.
 """
 import argparse
+import glob
 import os
 
 import matplotlib
@@ -100,12 +101,12 @@ def scale_axis(ax):
     ax.set_xlim(-0.08, 1.58)
 
 
-def finish_axes(ax, empty_note="no data yet", legend=True):
+def finish_axes(ax, empty_note="no data yet", legend=True, **legend_kw):
     handles, labels = ax.get_legend_handles_labels()
     if len(handles) <= 1:
         ax.text(0.5, 0.5, empty_note, transform=ax.transAxes, ha="center", va="center", fontsize=9, color=INK_MUTED)
     if handles and legend:
-        ax.legend(fontsize=7.5, frameon=True, framealpha=0.9, edgecolor=GRID, loc="best")
+        ax.legend(**{**dict(fontsize=7.5, frameon=True, framealpha=0.9, edgecolor=GRID, loc="best"), **legend_kw})
 
 
 ENERGY_SERIES = [("relative_batchmax", "input scale: batch max (as ResNet-18 in the paper)", BAR),
@@ -181,8 +182,22 @@ def fig_dcm(dirs, s7, rel, out_dir):
     save(fig, "DCM  (DenseNet-121 / CIFAR-10)", os.path.join(out_dir, "stage7_dcm"))
 
 
+def at_resolution(dirs, model, adc_bits=(7, 8, 9, 10)):
+    """accuracy at 1 month (naive mapping, drift noise 1) as a function of the ADC resolution; DAC 7 bit."""
+    rows = []
+    for adc in adc_bits:
+        s = load(dirs, "naive", False, noise=1, io_res=(7, adc))
+        s = s[(s["model"] == model) & (s["Time (s)"] == ONE_MONTH)]
+        if len(s):
+            rows.append(dict(x=adc, mean=s["mean"].iloc[0], std=s["std"].iloc[0], n=s["n"].iloc[0]))
+    return pd.DataFrame(rows, columns=["x", "mean", "std", "n"])
+
+
 def fig_drr(dirs, s7, rel, out_dir):
-    fig, axes = plt.subplots(1, 3, figsize=(13, 3.9))
+    # the paper's 4th panel (accuracy vs. ADC resolution) needs run_stage7 --part ADC2 (or ADC); 9 bit alone is not drawn
+    resolution = {pruning: at_resolution(dirs, model_name(pruning)) for pruning, _, _ in DRR_SERIES}
+    with_resolution = any((r["x"] != 9).any() for r in resolution.values())
+    fig, axes = plt.subplots(1, 4 if with_resolution else 3, figsize=(17.3 if with_resolution else 13, 3.9))
     # (1) accuracy vs. time, ideal IO, drift noise 0 (dashed: naive with the fixed alpha instead of GDC)
     ax = axes[0]
     base_axes(ax, "Ideal IO, drift noise = 0", "Inference time (s)", "Accuracy (%)")
@@ -209,27 +224,43 @@ def fig_drr(dirs, s7, rel, out_dir):
     bars(axes[2], ["0", "20", "40", "60", "80"],
          [rel.get((model_name(p), "naive")) for p in (None, 0.2, 0.4, 0.6, 0.8)],
          "MVM energy (naive mapping)", "DRR pruning ratio (%)")
-    # the paper's 4th panel (accuracy vs. ADC resolution 7/8/9 bit) is not drawn: only 9 bit was run
+    # (4) accuracy at 1 month vs. output (ADC) resolution, DAC 7 bit, drift noise 1
+    if with_resolution:
+        ax = axes[3]
+        base_axes(ax, "Non-ideal IO (DAC 7 bit), drift noise = 1", "Output resolution (bit)", "Accuracy at 1-month (%)")
+        bits = sorted({int(x) for r in resolution.values() for x in r["x"]})
+        ax.set_xticks(bits)
+        ax.set_xlim(bits[0] - 0.1, bits[-1] + 0.1)
+        baseline(ax)
+        for pruning, label, color in DRR_SERIES:
+            r = resolution[pruning]
+            line(ax, r["x"], r["mean"], r["std"], color, label)
+        finish_axes(ax, legend=False)
     save(fig, "DRR  (DenseNet-121 / CIFAR-10, fine-tuning lr = 1e-4)", os.path.join(out_dir, "stage7_drr"))
 
 
-def fig_hybrid(dirs, s7, rel, out_dir):
+def fig_hybrid(dirs, s7, rel, out_dir, io_res=(7, 9), with_original=False):
     fig, axes = plt.subplots(1, 2, figsize=(10, 3.9))
     drr = model_name(P_STAR)
     ax = axes[0]
-    base_axes(ax, "Non-ideal IO (DAC 7 / ADC 9 bit)", "Drift noise variation", "Accuracy at 1-month (%)")
+    base_axes(ax, f"Non-ideal IO (DAC {io_res[0]} / ADC {io_res[1]} bit)", "Drift noise variation",
+              "Accuracy at 1-month (%)")
     scale_axis(ax)
     baseline(ax)
-    for model, mapping, label, color in [(drr, "naive", "DRR", BLUE), (VANILLA, "DCM", "DCM", ORANGE),
-                                         (drr, "DCM", "DCM+DRR", YELLOW), (drr, "pDCM66", "pDCM+DRR", PURPLE)]:
-        s = at_month(dirs, model, mapping, False)
+    series = [(drr, "naive", "DRR", BLUE), (VANILLA, "DCM", "DCM", ORANGE),
+              (drr, "DCM", "DCM+DRR", YELLOW), (drr, "pDCM66", "pDCM+DRR", PURPLE)]
+    if with_original:
+        series.insert(0, (VANILLA, "naive", "Original", BLACK))
+    for model, mapping, label, color in series:
+        s = at_month(dirs, model, mapping, False, io_res=io_res)
         line(ax, s["x"], s["mean"], s["std"], color, label)
-    finish_axes(ax)
+    # with the Original curve "best" puts the legend on the DRR curve; the gap between the curves fits 3 rows
+    finish_axes(ax, **(dict(loc="center", ncol=2) if with_original else {}))
     bars(axes[1], ["Original", "DRR", "DCM", "DCM+DRR", "pDCM+DRR"],
          [rel.get((VANILLA, "naive")), rel.get((drr, "naive")), rel.get((VANILLA, "DCM")),
           rel.get((drr, "DCM")), rel.get((drr, "pDCM66"))], "MVM energy")
     save(fig, f"Hybrid  (DenseNet-121 / CIFAR-10, DRR = pruning {P_STAR:g}, pDCM = 66%)",
-         os.path.join(out_dir, "stage7_hybrid"))
+         os.path.join(out_dir, "stage7_hybrid" if tuple(io_res) == (7, 9) else f"stage7_hybrid_dac{io_res[0]}_adc{io_res[1]}"))
 
 
 def main():
@@ -245,6 +276,10 @@ def main():
     fig_dcm(dirs, s7, rel, args.out_dir)
     fig_drr(dirs, s7, rel, args.out_dir)
     fig_hybrid(dirs, s7, rel, args.out_dir)
+    if glob.glob(os.path.join(glob.escape(s7), "raw", "*io-res-[[]7, 7[]]*.csv")):       # run_stage7 --part H77
+        fig_hybrid(dirs, s7, rel, args.out_dir, io_res=(7, 7))
+    if glob.glob(os.path.join(glob.escape(s7), "raw", "results_DCM*io-res-[[]7, 8[]]*.csv")):  # run_stage7 --part H78
+        fig_hybrid(dirs, s7, rel, args.out_dir, io_res=(7, 8), with_original=True)
 
 
 if __name__ == "__main__":

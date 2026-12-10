@@ -3,7 +3,8 @@
     cd src && python -m densenet121.export_csv
 
 results/summary_accuracy.csv   mean / std / number of repetitions per (model, mapping, IO, drift noise, time),
-                               from every per-repetition file in results/raw (all stages, incl. the extra runs).
+                               from every per-repetition file in results/raw and results/stage7/raw (all stages,
+                               incl. the extra runs; the stage7 folder holds runs with fewer time points).
                                std is the population std (ddof = 0), as drawn in the figures.
 results/summary_power.csv      array proxy energy per (model, mapping), from results/power/array_energy.csv.
                                Only the condition used for ResNet-18 in the paper: input scale = batch max,
@@ -38,7 +39,9 @@ def model_columns(name):
 
 def accuracy(results_dir):
     frames = []
-    for path in sorted(glob.glob(os.path.join(glob.escape(os.path.join(results_dir, "raw")), "results_*.csv"))):
+    paths = [p for sub in ("raw", os.path.join("stage7", "raw"))
+             for p in sorted(glob.glob(os.path.join(glob.escape(os.path.join(results_dir, sub)), "results_*.csv")))]
+    for path in paths:
         m = FILE.search(os.path.basename(path))
         if m is None:
             print(f"skipped (name not recognised): {os.path.basename(path)}")

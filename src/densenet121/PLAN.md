@@ -158,7 +158,7 @@ non-ideal IO에는 랜덤 노이즈가 없고 양자화와 클리핑만 있다. 
 
 ### 7단계. 논문 ResNet-18 figure와 같은 형식의 비교 figure
 
-논문에 들어간 ResNet-18 figure(DCM, DRR, Hybrid)를 DenseNet-121로 다시 그린다. 패널 구성은 논문 데이터 시트(`z_data_processing/260416_Data_for_figures.xlsx`)에서 확인했다. 색과 범례 이름도 논문 그림을 따른다. 모든 실행은 9개 시점, non-ideal IO는 DAC 7 / ADC 9 bit다.
+논문에 들어간 ResNet-18 figure(DCM, DRR, Hybrid)를 DenseNet-121로 다시 그린다. 패널 구성은 논문 데이터 시트(`z_data_processing/260416_Data_for_figures.xlsx`)에서 확인했다. 색과 범례 이름도 논문 그림을 따른다. 기본은 9개 시점, non-ideal IO는 DAC 7 / ADC 9 bit다. 출력 해상도 패널과 7/7 bit Hybrid 그림만 시점을 줄여 돌렸다 (1 s와 1개월, ADC 10 bit는 1개월만).
 
 | 패널 | 조건 | 데이터 |
 |---|---|---|
@@ -168,18 +168,25 @@ non-ideal IO에는 랜덤 노이즈가 없고 양자화와 클리핑만 있다. 
 | DRR: 시간에 따른 정확도 | ideal IO, drift noise 0, naive + GDC. Original, DRR-20~80%. 점선은 고정 alpha naive | 5단계(x = 0) + 추가 A·B |
 | DRR: drift noise variation | ideal IO, 1개월, naive + GDC. Original, DRR-20~80% | 2·5단계 + 추가 B |
 | DRR: 전력 | pruning 비율별, naive | 6단계 |
+| DRR: 출력 해상도 | DAC 7 bit, ADC 7·8·9·10 bit, drift noise 1, 1개월, naive + GDC. Original, DRR-20~80% | 2단계(9 bit) + 추가 ADC2, ADC10 |
 | Hybrid: drift noise variation | DAC 7 / ADC 9 bit, 1개월. DRR, DCM, DCM+DRR, pDCM+DRR | 4·5단계 |
 | Hybrid: 전력 | Original, DRR, DCM, DCM+DRR, pDCM+DRR | 6단계 |
+| Hybrid (7/7 bit): drift noise variation | DAC 7 / ADC 7 bit, 1개월. 조건은 위 Hybrid 패널과 같다 | 추가 H77 |
+| Hybrid (7/8 bit): drift noise variation | DAC 7 / ADC 8 bit, 1개월. 위 조건에 Original(vanilla, naive) 추가 | 추가 H78 + ADC2(naive, x = 1) |
 
 추가 실행 (9개 시점, 10회 반복, drift noise 0만 2회):
 
 - **A**: vanilla, naive 매핑에 고정 alpha(DCM 계열과 같은 값), drift noise 0, ideal IO.
 - **B**: DRR p0.2·p0.6·p0.8, naive + GDC, ideal IO, x ∈ {0, 0.25, 0.5, 1.5}.
+- **ADC2**: vanilla와 DRR p0.2~p0.8, naive + GDC, DAC 7 bit에 ADC 7·8 bit, drift noise 1. 시점은 1 s와 1개월.
+- **ADC10**: ADC2와 같은 조건에 ADC 10 bit. 시점은 1개월만. 논문 패널(7·8·9 bit)에는 없는 점이다.
+- **H77**: DAC 7 / ADC 7 bit, x ∈ {0, 0.25, 0.5, 1, 1.5}. DRR p0.4 × (naive, DCM, pDCM66)와 vanilla × DCM. 시점은 1 s와 1개월.
+- **H78**: H77과 같은 조건을 DAC 7 / ADC 8 bit로, vanilla × naive를 추가. 시점은 1개월만.
 
 논문과 다른 점:
 
-- Hybrid 패널의 IO: 논문은 DAC 7 / ADC 7 bit, 여기서는 7/9 bit.
-- 논문의 DRR 출력 해상도 패널(ADC 7·8·9 bit)은 그리지 않는다. 9 bit만 돌렸다.
+- Hybrid 패널의 IO: 논문은 DAC 7 / ADC 7 bit다. 여기서는 7/9, 7/8, 7/7 bit를 각각 그림으로 그린다.
+- 출력 해상도 패널과 7/7 bit Hybrid는 두 시점(1 s, 1개월)만 계산했다. 출력 해상도 패널에는 논문에 없는 10 bit 점이 있다.
 - Hybrid의 DRR 모델은 DenseNet-121의 p\* = 0.4다. 논문 그림의 값을 데이터 시트와 대조하면 DCM+DRR, pDCM+DRR 선은 0.4 모델 행과, DRR 단독 선은 0.6 모델 행과 맞는다 (그림에서 읽은 값으로 대조한 것).
 - non-ideal IO의 conv는 버그 우회 경로로 계산한다 (5절). 논문의 ResNet-18 값은 우회 전 경로로 계산된 값이다.
 
@@ -195,11 +202,27 @@ non-ideal IO에는 랜덤 노이즈가 없고 양자화와 클리핑만 있다. 
 - drift noise 0, 1개월 기준 Original 80.8, DRR-20% 87.2, DRR-40% 88.3, DRR-60% 86.4, DRR-80% 83.0. 모든 pruning 비율이 Original보다 높고 40%가 가장 높다.
 - DRR-20~60%는 drift noise variation 0~1 구간에서 변화가 1%p 이내다. DRR-80%는 x = 1.5에서 79.2로 Original(82.0)보다 낮아진다.
 - 가운데 패널의 색은 왼쪽 패널과 같다.
+- 출력 해상도(drift noise 1, 1개월): ADC bit가 낮을수록 모든 모델이 떨어진다. Original은 79.3(10 bit) → 72.0(9 bit) → 39.9(8 bit) → 10.5(7 bit), DRR-40%는 87.3 → 85.5 → 77.2 → 28.1이다.
+- 10 bit에서도 ideal IO 값에는 못 미친다 (Original 79.3 대 83.4, DRR-40% 87.3 대 88.2). DRR-20~60%는 Original보다 5.7~7.9%p 높고, DRR-80%(80.8)는 Original과 표준편차 안에서 겹친다.
+- 8 bit에서는 DRR 모델이 69~77로 Original보다 29~37%p 높고 40%가 가장 높다. 7 bit에서는 DRR도 20~41로 무너지고 80%가 가장 높다(40.8).
+- 1 s 시점은 해상도와 무관하게 9 bit 값과 0.4%p 이내다. 해상도 영향은 drift 이후에 나타난다.
 
 ![7단계: Hybrid](figures/stage7_hybrid.png)
 
 - x ≤ 0.5에서는 DCM 단독이 가장 높고, x = 1.5에서는 pDCM+DRR(85.1) > DRR(84.4) > DCM+DRR(84.2) > DCM(81.0) 순이다.
 - 전력 패널의 진한 막대는 batch max(논문 ResNet-18 그림과 같은 방식), 연한 막대는 벡터별 max다.
+
+![7단계: Hybrid, DAC 7 / ADC 7 bit](figures/stage7_hybrid_dac7_adc7.png)
+
+- DCM이 들어간 조건은 7/9 bit와 0.2~0.9%p 차이다. x = 1에서 DCM 89.3, DCM+DRR 89.9, pDCM+DRR 89.5로 표준편차 안에서 겹치고, x = 1.5에서는 pDCM+DRR(84.5) > DCM+DRR(83.5) > DCM(80.1) 순이다.
+- DRR 단독은 1개월에 21.6(x = 0)~33.1(x = 1.5)로 무너진다. 7/9 bit에서는 84~86이었다. 7 bit ADC에서는 DRR만으로 정확도를 유지하지 못하고 DCM 계열 매핑이 필요하다.
+- DRR 단독의 정확도는 x가 클수록 오히려 높아진다. 원인은 확인하지 않았다.
+
+![7단계: Hybrid, DAC 7 / ADC 8 bit](figures/stage7_hybrid_dac7_adc8.png)
+
+- DCM이 들어간 조건은 8 bit에서도 9 bit 값과 0.3%p 이내다 (x = 1에서 DCM 89.7, DCM+DRR 90.2, pDCM+DRR 90.0). x = 1.5의 순서도 같다: pDCM+DRR(85.0) > DCM+DRR(84.1) > DCM(80.7).
+- naive 매핑은 ADC bit에 크게 좌우된다. x = 1에서 DRR 단독은 85.5(9 bit) → 77.2(8 bit) → 28.1(7 bit), Original은 72.0 → 39.9 → 10.5다.
+- 8 bit에서 DRR 단독은 Original보다 34~43%p 높지만 DCM 계열보다 4~20%p 낮다. x가 커질 때 naive 매핑의 정확도가 오르는 경향은 8 bit의 Original(31.0 → 42.9)에서도 보인다.
 
 ## 5. 주의사항
 
@@ -232,7 +255,7 @@ non-ideal IO에는 랜덤 노이즈가 없고 양자화와 클리핑만 있다. 
 | 반복 횟수 | 10회 | 30회로 늘릴 수 있다 (11~30번째만 추가로 돈다) |
 | 4·5단계 시점 | 9개 시점 전부 | — |
 | 4·5단계 IO | ideal + non-ideal 둘 다 | — |
-| 7단계의 IO와 시점 | DAC 7 / ADC 9 bit, 9개 시점 전부 | 논문과 같은 7/7 bit, 출력 해상도 패널(ADC 7·8 bit) 추가 |
+| 7단계의 IO와 시점 | 기본은 DAC 7 / ADC 9 bit, 9개 시점. 7/7 bit Hybrid와 출력 해상도 패널(ADC 7·8 bit)은 1 s·1개월 두 시점, ADC 10 bit와 7/8 bit Hybrid는 1개월만 | 9개 시점 전부 (`run_stage7 --part ADC`) |
 | 체크포인트 git 추적 | 추적 안 함 (폴더 내 `.gitignore`) | ResNet-18처럼 커밋 (개당 약 28 MB) |
 
 ## 7. 최종 산출물
@@ -259,13 +282,13 @@ src/densenet121/
 ├── plot_stages.py        3~5단계 그림
 ├── run_power.py          6단계 실행 스크립트 (입력 scale 2종, --network resnet18로 비교값)
 ├── plot_stage6.py        6단계 그림
-├── run_stage7.py         7단계 추가 실행 (A, B)
+├── run_stage7.py         7단계 추가 실행 (A, B, ADC2, ADC10, H77, H78)
 ├── plot_stage7.py        7단계 그림 (논문 형식)
 ├── export_csv.py         전체 결과를 csv 2개로 모음 (정확도, 전력)
 ├── checkpoints/          Densenet121_p{p}/FT_{lr}_50/best_model_param.pth, summary.csv (git 제외)
 ├── figures/              그림 png
 ├── logs/                 실행 로그 stage{1..5}.log (git 제외)
-└── results/              결과 xlsx, raw/ 아래에 반복별 csv (git 제외). power/ = 전력
+└── results/              결과 xlsx, raw/ 아래에 반복별 csv (git 제외). power/ = 전력, stage7/ = 시점을 줄인 실행(ADC2, ADC10, H77, H78)
                           summary_accuracy.csv, summary_power.csv = export_csv.py가 만든 조건별 요약
 ```
 
@@ -297,6 +320,9 @@ python -m densenet121.run_power --network resnet18
 
 # 7단계 추가 실행 (--dry로 목록만 확인)
 python -m densenet121.run_stage7 --part A B
+python -m densenet121.run_stage7 --part H77 ADC2      # 7/7 bit Hybrid, 출력 해상도 패널 (1 s, 1개월)
+python -m densenet121.run_stage7 --part ADC10         # 출력 해상도 패널의 10 bit 점 (1개월)
+python -m densenet121.run_stage7 --part H78           # 7/8 bit Hybrid (1개월). naive의 x = 1은 ADC2 결과를 쓴다
 
 # 그림
 python -m densenet121.plot_stage2
@@ -314,10 +340,11 @@ python -m densenet121.export_csv
 - 반복은 seed(42 + rep)에만 의존하므로 `--n-rep 30`으로 다시 실행하면 11~30번째만 돈다. 이어 붙인 결과가 한 번에 돌린 결과와 정확히 같다는 것을 ideal IO와 non-ideal IO(naive, conv 우회)에서 확인했다. non-ideal IO의 DCM 계열은 따로 확인하지 않았다.
 - non-ideal IO의 conv unfold는 기본값이다 (내부적으로 `AnalogConv2d.use_indexed = False`). 버그 있는 경로로 돌리려면 `--indexed-conv`.
 - 5단계의 x = 0은 코드상 prog·read·drift 노이즈가 모두 0배라 반복마다 같은 값이 나와야 한다. 2회 결과가 다르면 10회로 늘린다.
-- 실행 순서는 1~5단계 → 7단계 추가 실행(A, B) → 6단계다. 예약 스크립트는 `logs/chain5.sh`(4·5단계), `logs/chain6.sh`(추가 실행 A, B와 7단계 그림), `logs/chain7.sh`(대조 모델의 학습·추론과 전력 재계산)다.
+- 실행 순서는 1~5단계 → 7단계 추가 실행(A, B) → 6단계다. 예약 스크립트는 `logs/chain5.sh`(4·5단계), `logs/chain6.sh`(추가 실행 A, B와 7단계 그림), `logs/chain7.sh`(대조 모델의 학습·추론과 전력 재계산), `logs/chain8.sh`(H77), `logs/chain9.sh`(ADC2), `logs/chain11.sh`(H78)다.
 - 추가 실행 A의 코드 경로는 CPU에서 100장으로 점검했다 (파일 이름에 `_alpha-fixed`가 붙고, drift noise 0에서 seed 2개의 결과가 같다).
 - 7단계의 고정 alpha naive는 `compensation_alpha="LRS"`로 돌리고 파일 이름에 `_alpha-fixed`가 붙는다. 나머지 추가 실행은 2~5단계와 같은 파일에 모델만 추가된다.
-- 출력 해상도 패널이 필요해지면 `run_stage7 --part ADC`(ADC 7·8 bit)를 돌린다.
+- 시점을 줄인 실행(ADC2, ADC10, H77, H78)은 `results/stage7/`에 따로 저장한다. 결과 파일 하나에는 한 가지 시점 목록만 담을 수 있기 때문이다. 두 시점 또는 1개월만 계산해도 9개 시점 실행과 값이 같다는 것을 DRR p0.4, 7/9 bit, rep 0에서 확인했다 (`logs/check_two_times.py`, `logs/check_one_time.py`).
+- 출력 해상도 패널을 9개 시점으로 다시 돌리려면 `run_stage7 --part ADC`를 쓴다.
 - 반복 1회(9개 시점)는 ideal IO 약 1.8분, non-ideal IO 약 3.8분이다. GPU는 GTX 1660 SUPER 6 GB라 학습·추론을 동시에 돌리지 않는다.
 
 ### 기존 코드와 다른 부분
