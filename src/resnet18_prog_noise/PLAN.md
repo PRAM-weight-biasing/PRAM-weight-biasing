@@ -282,6 +282,7 @@ src/resnet18_prog_noise/
 ├── plot_split.py          2·3·5단계 그림, crossover 표 출력
 ├── plot_stage4.py         4단계 그림, 최고 조합·DRR 이득 표 출력
 ├── weight_error.py        모델·매핑별 weight 오차 계산 (CPU)
+├── plot_supp.py           reviewer 답변용 supplementary figure (figS_prog_noise_split.png)
 ├── figures/               그림 png
 ├── logs/                  chain_stage2.sh ~ chain_stage5.sh(예약 스크립트), 실행 로그 (git 제외)
 └── results/               결과 xlsx, raw/ 아래에 반복별 csv (git 제외). pilot_A_3rep.csv, precalc_weight_error.csv
@@ -317,6 +318,9 @@ python -m resnet18_prog_noise.plot_stage4 --time "1 year"
 
 # 2·3·5단계 그림 (끝나지 않은 조건은 빼고 그린다)
 python -m resnet18_prog_noise.plot_split
+
+# reviewer 답변용 supplementary figure
+python -m resnet18_prog_noise.plot_supp
 ```
 
 ### 동작 메모
